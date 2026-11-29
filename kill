@@ -1,14 +1,6 @@
--- ServerScriptService/AdminModules/Kill (ModuleScript)
-return function(context, target)
-    local admin = context and context.admin
-    if not admin or not admin:IsA("Player") or not target or not target:IsA("Player") then
-        return false, "Invalid administrator or target"
-    end
-    local character = target.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if not humanoid or humanoid.Health <= 0 then
-        return false, "Target character is unavailable or already dead"
-    end
-    humanoid.Health = 0
-    return true, "Killed " .. target.Name
-end
+{
+  "name": "kill",
+  "version": 1,
+  "enabled": true,
+  "action": "SetHumanoidHealthZero"
+}
