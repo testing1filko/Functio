@@ -1,55 +1,18 @@
-local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local killEvent = ReplicatedStorage:WaitForChild("AdminKillEvent")
-local URL = "https://raw.githubusercontent.com/testing1filko/Do/refs/heads/main/add"
-
--- Резервный список из вашего файла, если GitHub временно недоступен
-local adminList = {3866530509, 5472123417}
-
--- Загрузка актуального списка с GitHub
-local function fetchAdmins()
-	local success, response = pcall(function()
-		return HttpService:GetAsync(URL)
-	end)
-	
-	if success then
-		local decodeSuccess, data = pcall(function()
-			return HttpService:JSONDecode(response)
-		end)
-		if decodeSuccess and data and data.Admins then
-			adminList = data.Admins
-		end
-	else
-		warn("Не удалось загрузить список админов: " .. tostring(response))
-	end
+-- ServerScriptService/AdminModules/Teleport (ModuleScript)
+-- Behavior: bring the selected target to the administrator.
+return function(context, target)
+    local admin = context and context.admin
+    if not admin or not admin:IsA("Player") or not target or not target:IsA("Player") then
+        return false, "Invalid administrator or target"
+    end
+    local adminCharacter = admin.Character
+    local targetCharacter = target.Character
+    local adminRoot = adminCharacter and adminCharacter:FindFirstChild("HumanoidRootPart")
+    local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
+    local targetHumanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
+    if not adminRoot or not targetRoot or not targetHumanoid or targetHumanoid.Health <= 0 then
+        return false, "Administrator or target character is unavailable"
+    end
+    targetCharacter:PivotTo(adminRoot.CFrame * CFrame.new(3, 0, 0))
+    return true, "Teleported " .. target.Name .. " to you"
 end
-
-fetchAdmins()
-
--- Проверка, является ли игрок админом
-local function isAdmin(userId)
-	return table.find(adminList, userId) ~= nil
-end
-
--- Передача статуса админа при входе игрока
-Players.PlayerAdded:Connect(function(player)
-	if isAdmin(player.UserId) then
-		player:SetAttribute("IsAdmin", true)
-	end
-end)
-
--- Обработка запроса на убийство игрока
-killEvent.OnServerEvent:Connect(function(adminPlayer, targetUserId)
-	-- Обязательная серверная проверка прав, чтобы читеры не могли вызывать событие
-	if not isAdmin(adminPlayer.UserId) then return end
-	
-	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-	if targetPlayer and targetPlayer.Character then
-		local humanoid = targetPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid.Health = 0
-		end
-	end
-end)
