@@ -1,19 +1,23 @@
-
 {
-  "title": "My Admin GUI",
-  "elements": [
-    {
-      "type": "Text",
-      "text": "Добро пожаловать!"
-    },
-    {
-      "type": "Text",
-      "text": "Это GUI загружено с GitHub"
-    },
-    {
-      "type": "Button",
-      "text": "Закрыть",
-      "action": "Close"
-    }
-  ]
+  "name": "examplegui",
+  "version": 1,
+  "enabled": true,
+  "gui": {
+    "title": "Example GUI",
+    "elements": [
+      {
+        "type": "Text",
+        "text": "Добро пожаловать!"
+      },
+      {
+        "type": "Text",
+        "text": "GUI успешно загружен с GitHub"
+      },
+      {
+        "type": "Button",
+        "text": "Закрыть",
+        "action": "Close"
+      }
+    ]
+  }
 }
