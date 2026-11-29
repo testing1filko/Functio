@@ -1,0 +1,19 @@
+
+{
+  "title": "My Admin GUI",
+  "elements": [
+    {
+      "type": "Text",
+      "text": "Добро пожаловать!"
+    },
+    {
+      "type": "Text",
+      "text": "Это GUI загружено с GitHub"
+    },
+    {
+      "type": "Button",
+      "text": "Закрыть",
+      "action": "Close"
+    }
+  ]
+}
