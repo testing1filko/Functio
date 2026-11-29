@@ -1,30 +1,31 @@
--- Файл customgui в репозитории Functio
+-- Файл kill на GitHub (это GUI, который построит сервер)
 return function(target)
-	-- target — это объект игрока (Player), на которого ты кликнул в админке
+	-- target — это игрок, которого ты выбрал в админке
 	local playerGui = target:WaitForChild("PlayerGui")
 	
-	-- Удаляем старую версию, если есть
-	local old = playerGui:FindFirstChild("GitHubGui")
+	-- Удаляем старую версию, чтобы не дублировалось
+	local old = playerGui:FindFirstChild("TestGui")
 	if old then old:Destroy() end
 
+	-- Создаем новый интерфейс
 	local sg = Instance.new("ScreenGui")
-	sg.Name = "GitHubGui"
+	sg.Name = "TestGui"
 	sg.ResetOnSpawn = false
 	sg.Parent = playerGui
-
+	
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 300, 0, 200)
-	frame.Position = UDim2.new(0.5, -150, 0.5, -100)
-	frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	frame.Size = UDim2.new(0, 250, 0, 100)
+	frame.Position = UDim2.new(0.5, -125, 0.5, -50)
+	frame.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
 	frame.BorderSizePixel = 0
 	frame.Parent = sg
-
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(1, 0, 1, 0)
-	title.BackgroundTransparency = 1
-	title.Text = "Привет! Я загрузился с GitHub."
-	title.TextColor3 = Color3.fromRGB(255, 255, 255)
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 16
-	title.Parent = frame
+	
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = "Привет от сервера и GitHub!"
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 16
+	label.Parent = frame
 end
