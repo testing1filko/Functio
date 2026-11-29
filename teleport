@@ -1,48 +1,55 @@
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local targets = target and {target} or Players:GetPlayers()
+local killEvent = ReplicatedStorage:WaitForChild("AdminKillEvent")
+local URL = "https://raw.githubusercontent.com/testing1filko/Do/refs/heads/main/add"
 
-for _, player in ipairs(targets) do
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if backpack then
-		local tool = Instance.new("Tool")
-		tool.Name = "TeleportGun"
-		tool.RequiresHandle = true
+-- Резервный список из вашего файла, если GitHub временно недоступен
+local adminList = {3866530509, 5472123417}
 
-		local handle = Instance.new("Part")
-		handle.Name = "Handle"
-		handle.Size = Vector3.new(0.6, 0.6, 2)
-		handle.Material = Enum.Material.Neon
-		handle.Color = Color3.fromRGB(0, 255, 170)
-		handle.Parent = tool
-
-		local remote = Instance.new("RemoteEvent")
-		remote.Name = "FireEvent"
-		remote.Parent = tool
-
-		local localScript = Instance.new("LocalScript")
-		localScript.Source = [[
-			local tool = script.Parent
-			local player = game.Players.LocalPlayer
-			local mouse = player:GetMouse()
-			tool.Activated:Connect(function()
-				if mouse.Target then
-					tool.FireEvent:FireServer(mouse.Hit.Position)
-				end
-			end)
-		]]
-		localScript.Parent = tool
-
-		remote.OnServerEvent:Connect(function(plr, pos)
-			if plr == player and typeof(pos) == "Vector3" then
-				local char = plr.Character
-				local root = char and char:FindFirstChild("HumanoidRootPart")
-				if root then
-					root.CFrame = CFrame.new(pos + Vector3.new(0, 3.5, 0))
-				end
-			end
+-- Загрузка актуального списка с GitHub
+local function fetchAdmins()
+	local success, response = pcall(function()
+		return HttpService:GetAsync(URL)
+	end)
+	
+	if success then
+		local decodeSuccess, data = pcall(function()
+			return HttpService:JSONDecode(response)
 		end)
-
-		tool.Parent = backpack
+		if decodeSuccess and data and data.Admins then
+			adminList = data.Admins
+		end
+	else
+		warn("Не удалось загрузить список админов: " .. tostring(response))
 	end
 end
+
+fetchAdmins()
+
+-- Проверка, является ли игрок админом
+local function isAdmin(userId)
+	return table.find(adminList, userId) ~= nil
+end
+
+-- Передача статуса админа при входе игрока
+Players.PlayerAdded:Connect(function(player)
+	if isAdmin(player.UserId) then
+		player:SetAttribute("IsAdmin", true)
+	end
+end)
+
+-- Обработка запроса на убийство игрока
+killEvent.OnServerEvent:Connect(function(adminPlayer, targetUserId)
+	-- Обязательная серверная проверка прав, чтобы читеры не могли вызывать событие
+	if not isAdmin(adminPlayer.UserId) then return end
+	
+	local targetPlayer = Players:GetPlayerByUserId(targetUserId)
+	if targetPlayer and targetPlayer.Character then
+		local humanoid = targetPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.Health = 0
+		end
+	end
+end)
