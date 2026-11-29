@@ -1,18 +1,6 @@
--- ServerScriptService/AdminModules/Teleport (ModuleScript)
--- Behavior: bring the selected target to the administrator.
-return function(context, target)
-    local admin = context and context.admin
-    if not admin or not admin:IsA("Player") or not target or not target:IsA("Player") then
-        return false, "Invalid administrator or target"
-    end
-    local adminCharacter = admin.Character
-    local targetCharacter = target.Character
-    local adminRoot = adminCharacter and adminCharacter:FindFirstChild("HumanoidRootPart")
-    local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-    local targetHumanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
-    if not adminRoot or not targetRoot or not targetHumanoid or targetHumanoid.Health <= 0 then
-        return false, "Administrator or target character is unavailable"
-    end
-    targetCharacter:PivotTo(adminRoot.CFrame * CFrame.new(3, 0, 0))
-    return true, "Teleported " .. target.Name .. " to you"
-end
+{
+  "name": "teleport",
+  "version": 1,
+  "enabled": true,
+  "action": "TeleportTargetToAdmin"
+}
