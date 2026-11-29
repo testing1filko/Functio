@@ -1,31 +1,134 @@
--- Файл kill на GitHub (это GUI, который построит сервер)
 return function(target)
-	-- target — это игрок, которого ты выбрал в админке
-	local playerGui = target:WaitForChild("PlayerGui")
+	local Players = game:GetService("Players")
+	local pg = target:WaitForChild("PlayerGui")
 	
-	-- Удаляем старую версию, чтобы не дублировалось
-	local old = playerGui:FindFirstChild("TestGui")
-	if old then old:Destroy() end
+	-- 1. Удаляем старый GUI, чтобы избежать дубликатов
+	local old = pg:FindFirstChild("AdminKillGui")
+	if old then 
+		old:Destroy() 
+	end
 
-	-- Создаем новый интерфейс
+	-- 2. Создаем основной ScreenGui
 	local sg = Instance.new("ScreenGui")
-	sg.Name = "TestGui"
+	sg.Name = "AdminKillGui"
 	sg.ResetOnSpawn = false
-	sg.Parent = playerGui
-	
-	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 250, 0, 100)
-	frame.Position = UDim2.new(0.5, -125, 0.5, -50)
-	frame.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-	frame.BorderSizePixel = 0
-	frame.Parent = sg
-	
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, 0, 1, 0)
-	label.BackgroundTransparency = 1
-	label.Text = "Привет от сервера и GitHub!"
-	label.TextColor3 = Color3.fromRGB(255, 255, 255)
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 16
-	label.Parent = frame
+	sg.Parent = pg
+
+	-- 3. Главное окно (Frame)
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.new(0, 260, 0, 340)
+	mainFrame.Position = UDim2.new(0.5, -130, 0.5, -170)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	mainFrame.BorderSizePixel = 0
+	mainFrame.Parent = sg
+
+	local mainCorner = Instance.new("UICorner")
+	mainCorner.CornerRadius = UDim.new(0, 10)
+	mainCorner.Parent = mainFrame
+
+	-- 4. Заголовок и кнопка закрытия
+	local title = Instance.new("TextLabel")
+	title.Name = "Title"
+	title.Size = UDim2.new(1, -40, 0, 40)
+	title.Position = UDim2.new(0, 12, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text = "Выбор цели"
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 16
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = mainFrame
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "CloseButton"
+	closeBtn.Size = UDim2.new(0, 28, 0, 28)
+	closeBtn.Position = UDim2.new(1, -34, 0, 6)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+	closeBtn.Text = "X"
+	closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 14
+	closeBtn.Parent = mainFrame
+
+	local closeCorner = Instance.new("UICorner")
+	closeCorner.CornerRadius = UDim.new(0, 6)
+	closeCorner.Parent = closeBtn
+
+	-- Логика закрытия окна
+	closeBtn.MouseButton1Click:Connect(function()
+		sg:Destroy()
+	end)
+
+	-- 5. Прокручиваемый список игроков (ScrollingFrame)
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Name = "PlayerList"
+	scroll.Size = UDim2.new(1, -20, 1, -50)
+	scroll.Position = UDim2.new(0, 10, 0, 42)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 4
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.Parent = mainFrame
+
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.Padding = UDim.new(0, 6)
+	listLayout.SortOrder = Enum.SortOrder.Name
+	listLayout.Parent = scroll
+
+	-- Функция для создания кнопки игрока
+	local function addPlayerButton(player)
+		local btn = Instance.new("TextButton")
+		btn.Name = player.Name
+		btn.Size = UDim2.new(1, -8, 0, 36)
+		btn.BackgroundColor3 = Color3.fromRGB(42, 42, 50)
+		btn.Text = player.DisplayName .. " (@" .. player.Name .. ")"
+		btn.TextColor3 = Color3.fromRGB(235, 235, 240)
+		btn.Font = Enum.Font.GothamMedium
+		btn.TextSize = 14
+		btn.Parent = scroll
+
+		local btnCorner = Instance.new("UICorner")
+		btnCorner.CornerRadius = UDim.new(0, 6)
+		btnCorner.Parent = btn
+
+		-- Действие при нажатии на игрока (серверная логика)
+		btn.MouseButton1Click:Connect(function()
+			if player and player.Character then
+				local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid.Health = 0
+				end
+			end
+		end)
+	end
+
+	-- Заполняем список текущими игроками
+	for _, player in ipairs(Players:GetPlayers()) do
+		addPlayerButton(player)
+	end
+
+	-- Автоматическое обновление списка при входе/выходе игроков
+	local addedConn
+	local removingConn
+
+	addedConn = Players.PlayerAdded:Connect(function(player)
+		if sg and sg.Parent then
+			addPlayerButton(player)
+		else
+			addedConn:Disconnect()
+		end
+	end)
+
+	removingConn = Players.PlayerRemoving:Connect(function(player)
+		if sg and sg.Parent then
+			local btn = scroll:FindFirstChild(player.Name)
+			if btn then
+				btn:Destroy()
+			end
+		else
+			removingConn:Disconnect()
+		end
+	end)
 end
