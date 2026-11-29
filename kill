@@ -1,12 +1,26 @@
 return function(target)
+	if not target or not target:IsA("Player") then return end
+
 	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+	local GUI_NAME = "DebugKillPanel_v1"
+	local REMOTE_NAME = "DebugKillAction_" .. tostring(target.UserId)
+
+	-- Очистка старого GUI и старого RemoteEvent при перезапуске
 	local pg = target:WaitForChild("PlayerGui")
+	local oldGui = pg:FindFirstChild(GUI_NAME)
+	if oldGui then oldGui:Destroy() end
 
-	local old = pg:FindFirstChild("AdminKillTerminal")
-	if old then
-		old:Destroy()
-	end
+	local oldRemote = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
+	if oldRemote then oldRemote:Destroy() end
 
+	-- Создание RemoteEvent для связи клиент -> сервер
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = REMOTE_NAME
+	remote.Parent = ReplicatedStorage
+
+	-- Палитра дизайн-системы
 	local C = {
 		bg        = Color3.fromRGB(24, 24, 28),
 		surface   = Color3.fromRGB(30, 30, 36),
@@ -22,6 +36,7 @@ return function(target)
 		warn      = Color3.fromRGB(220, 170, 80),
 	}
 
+	-- Хелпер создания инстансов
 	local function inst(cls, props)
 		local o = Instance.new(cls)
 		if props then
@@ -32,655 +47,380 @@ return function(target)
 		return o
 	end
 
-	local function vline(parent, y)
-		return inst("Frame", {
-			Size = UDim2.new(1, 0, 0, 1),
-			Position = UDim2.new(0, 0, 0, y),
-			BackgroundColor3 = C.border,
-			BorderSizePixel = 0,
-			Parent = parent,
-		})
+	-- Хелпер для hover-состояний
+	local function bindHover(btn, normalColor, hoverColor)
+		btn.MouseEnter:Connect(function()
+			btn.BackgroundColor3 = hoverColor or C.hover
+		end)
+		btn.MouseLeave:Connect(function()
+			btn.BackgroundColor3 = normalColor
+		end)
 	end
 
+	-- Функция убийства персонажа
+	local function killPlayer(plr)
+		if plr and plr.Character then
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Health = 0
+				return true
+			end
+		end
+		return false
+	end
+
+	-- Корневой ScreenGui
 	local sg = inst("ScreenGui", {
-		Name = "AdminKillTerminal",
+		Name = GUI_NAME,
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		Parent = pg,
 	})
 
-	local W, H = 700, 500
-	local root = inst("Frame", {
-		Name = "Root",
-		Size = UDim2.new(0, W, 0, H),
-		Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2),
+	-- Главное окно (340 x 384, кратно 4)
+	local mainFrame = inst("Frame", {
+		Name = "MainWindow",
+		Size = UDim2.new(0, 340, 0, 384),
+		Position = UDim2.new(0.5, -170, 0.5, -192),
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 1,
 		BorderColor3 = C.border,
+		Active = true,
 		Parent = sg,
 	})
 
-	-- Перетаскивание окна на сервере без LocalScript
-	inst("UIDragDetector", {
-		Parent = root,
-	})
-
-	-- 1. HEADER (36px)
+	-- Шапка окна (32px)
 	local header = inst("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 36),
+		Size = UDim2.new(1, 0, 0, 32),
 		BackgroundColor3 = C.surface,
 		BorderSizePixel = 0,
-		Parent = root,
+		Parent = mainFrame,
 	})
-	vline(header, 35)
 
+	-- Нижний разделитель шапки (1px)
+	inst("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Parent = header,
+	})
+
+	-- Заголовок окна
 	inst("TextLabel", {
-		Size = UDim2.new(0, 300, 1, 0),
-		Position = UDim2.new(0, 14, 0, 0),
+		Size = UDim2.new(1, -40, 1, 0),
+		Position = UDim2.new(0, 12, 0, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Code,
 		TextSize = 12,
 		TextColor3 = C.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "EXECUTION // SERVER PANEL",
+		Text = "[SYS] PLAYER_TERMINATOR // EXEC",
 		Parent = header,
 	})
 
-	local selectedTarget = nil
-	local dropdownBtn = inst("TextButton", {
-		Size = UDim2.new(0, 160, 0, 24),
-		Position = UDim2.new(1, -230, 0, 6),
-		BackgroundColor3 = C.surfaceHi,
-		BorderSizePixel = 1,
-		BorderColor3 = C.border,
-		AutoButtonColor = false,
-		Font = Enum.Font.Code,
-		TextSize = 11,
-		TextColor3 = C.text,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "target: none       ▼",
-		Parent = header,
-	})
-	inst("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = dropdownBtn })
-
-	local refreshBtn = inst("TextButton", {
-		Size = UDim2.new(0, 24, 0, 24),
-		Position = UDim2.new(1, -54, 0, 6),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.Code,
-		TextSize = 13,
-		TextColor3 = C.muted,
-		Text = "↻",
-		Parent = header,
-	})
-
+	-- Кнопка закрытия [✕]
 	local closeBtn = inst("TextButton", {
-		Size = UDim2.new(0, 24, 0, 24),
-		Position = UDim2.new(1, -30, 0, 6),
-		BackgroundTransparency = 1,
+		Size = UDim2.new(0, 32, 0, 31),
+		Position = UDim2.new(1, -32, 0, 0),
+		BackgroundColor3 = C.surface,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
 		Font = Enum.Font.Code,
 		TextSize = 12,
 		TextColor3 = C.muted,
 		Text = "✕",
 		Parent = header,
 	})
-
-	-- Hover-эффекты для шапки
-	dropdownBtn.MouseEnter:Connect(function() dropdownBtn.BackgroundColor3 = C.hover end)
-	dropdownBtn.MouseLeave:Connect(function() dropdownBtn.BackgroundColor3 = C.surfaceHi end)
-	refreshBtn.MouseEnter:Connect(function() refreshBtn.TextColor3 = C.accent end)
-	refreshBtn.MouseLeave:Connect(function() refreshBtn.TextColor3 = C.muted end)
-	closeBtn.MouseEnter:Connect(function() closeBtn.TextColor3 = C.danger end)
+	bindHover(closeBtn, C.surface, C.danger)
+	closeBtn.MouseEnter:Connect(function() closeBtn.TextColor3 = C.text end)
 	closeBtn.MouseLeave:Connect(function() closeBtn.TextColor3 = C.muted end)
 
-	-- 2. TAB BAR (32px)
-	local tabBar = inst("Frame", {
-		Name = "TabBar",
-		Size = UDim2.new(1, 0, 0, 32),
-		Position = UDim2.new(0, 0, 0, 36),
-		BackgroundColor3 = C.surface,
-		BorderSizePixel = 0,
-		Parent = root,
-	})
-	vline(tabBar, 31)
-
-	local tabLayout = inst("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = tabBar,
-	})
-
-	-- КОНТЕНТНАЯ ОБЛАСТЬ (между y=68 и низом y=442 -> высота 374)
-	local contentArea = inst("Frame", {
-		Name = "ContentArea",
-		Size = UDim2.new(1, 0, 1, -126),
-		Position = UDim2.new(0, 0, 0, 68),
-		BackgroundTransparency = 1,
-		Parent = root,
-	})
-
-	-- 5. СТАТУС-БАР (22px над командной строкой)
-	local statusBar = inst("Frame", {
-		Name = "StatusBar",
-		Size = UDim2.new(1, 0, 0, 22),
-		Position = UDim2.new(0, 0, 1, -58),
+	-- Панель поиска и массовых действий (68px)
+	local controlsPanel = inst("Frame", {
+		Name = "Controls",
+		Size = UDim2.new(1, 0, 0, 68),
+		Position = UDim2.new(0, 0, 0, 32),
 		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
-		Parent = root,
-	})
-	vline(statusBar, 0)
-
-	local statusLabel = inst("TextLabel", {
-		Size = UDim2.new(1, -20, 1, 0),
-		Position = UDim2.new(0, 10, 0, 0),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.Code,
-		TextSize = 11,
-		TextColor3 = C.muted,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "READY // SERVER CONTEXT",
-		Parent = statusBar,
+		Parent = mainFrame,
 	})
 
-	-- 6. КОМАНДНАЯ СТРОКА (36px внизу)
-	local cmdBar = inst("Frame", {
-		Name = "CmdBar",
-		Size = UDim2.new(1, 0, 0, 36),
-		Position = UDim2.new(0, 0, 1, -36),
-		BackgroundColor3 = C.surface,
-		BorderSizePixel = 0,
-		Parent = root,
-	})
-	vline(cmdBar, 0)
-
-	inst("TextLabel", {
-		Size = UDim2.new(0, 16, 1, 0),
-		Position = UDim2.new(0, 10, 0, 0),
-		BackgroundTransparency = 1,
-		Font = Enum.Font.Code,
-		TextSize = 13,
-		TextColor3 = C.accent,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = ">",
-		Parent = cmdBar,
-	})
-
-	local cmdInput = inst("TextBox", {
-		Size = UDim2.new(1, -110, 1, 0),
-		Position = UDim2.new(0, 26, 0, 0),
-		BackgroundTransparency = 1,
+	-- Поле поиска (высота 24px)
+	local searchBox = inst("TextBox", {
+		Size = UDim2.new(1, -16, 0, 24),
+		Position = UDim2.new(0, 8, 0, 8),
+		BackgroundColor3 = C.surfaceHi,
+		BorderSizePixel = 1,
+		BorderColor3 = C.border,
 		Font = Enum.Font.Code,
 		TextSize = 12,
 		TextColor3 = C.text,
 		PlaceholderColor3 = C.dim,
-		PlaceholderText = "kill <player> | killall | clear",
+		PlaceholderText = "> filter_players...",
+		Text = "",
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
-		Text = "",
-		Parent = cmdBar,
+		Parent = controlsPanel,
 	})
+	inst("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = searchBox })
 
-	local sendBtn = inst("TextButton", {
-		Size = UDim2.new(0, 70, 0, 26),
-		Position = UDim2.new(1, -76, 0, 5),
-		BackgroundColor3 = C.surfaceHi,
+	-- Кнопка KILL OTHERS
+	local killOthersBtn = inst("TextButton", {
+		Size = UDim2.new(0.5, -10, 0, 24),
+		Position = UDim2.new(0, 8, 0, 38),
+		BackgroundColor3 = C.surface,
 		BorderSizePixel = 1,
 		BorderColor3 = C.border,
 		AutoButtonColor = false,
 		Font = Enum.Font.Code,
 		TextSize = 11,
-		TextColor3 = C.text,
-		Text = "SEND",
-		Parent = cmdBar,
+		TextColor3 = C.warn,
+		Text = "[!] KILL_OTHERS",
+		Parent = controlsPanel,
 	})
-	sendBtn.MouseEnter:Connect(function() sendBtn.BackgroundColor3 = C.hover end)
-	sendBtn.MouseLeave:Connect(function() sendBtn.BackgroundColor3 = C.surfaceHi end)
+	bindHover(killOthersBtn, C.surface, C.hover)
 
-	-- СИСТЕМА ЛОГИРОВАНИЯ (7)
-	local logPage = inst("ScrollingFrame", {
-		Name = "LogPage",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
+	-- Кнопка KILL ALL (Главный акцент действия)
+	local killAllBtn = inst("TextButton", {
+		Size = UDim2.new(0.5, -10, 0, 24),
+		Position = UDim2.new(0.5, 2, 0, 38),
+		BackgroundColor3 = C.surface,
+		BorderSizePixel = 1,
+		BorderColor3 = C.danger,
+		AutoButtonColor = false,
+		Font = Enum.Font.Code,
+		TextSize = 11,
+		TextColor3 = C.danger,
+		Text = "[✕] KILL_ALL",
+		Parent = controlsPanel,
+	})
+	bindHover(killAllBtn, C.surface, C.danger)
+	killAllBtn.MouseEnter:Connect(function() killAllBtn.TextColor3 = C.text end)
+	killAllBtn.MouseLeave:Connect(function() killAllBtn.TextColor3 = C.danger end)
+
+	-- Разделитель перед списком (1px)
+	inst("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 0, 100),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Parent = mainFrame,
+	})
+
+	-- Контейнер списка игроков
+	local listFrame = inst("ScrollingFrame", {
+		Name = "PlayerList",
+		Size = UDim2.new(1, 0, 1, -125),
+		Position = UDim2.new(0, 0, 0, 101),
+		BackgroundColor3 = C.bg,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 4,
 		ScrollBarImageColor3 = C.border,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		Visible = false,
-		Parent = contentArea,
+		Parent = mainFrame,
+	})
+
+	inst("UIListLayout", {
+		SortOrder = Enum.SortOrder.Name,
+		Padding = UDim.new(0, 2),
+		Parent = listFrame,
 	})
 	inst("UIPadding", {
-		PaddingTop = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		Parent = logPage,
-	})
-	local logLayout = inst("UIListLayout", {
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 2),
-		Parent = logPage,
+		PaddingTop = UDim.new(0, 4),
+		PaddingBottom = UDim.new(0, 4),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		Parent = listFrame,
 	})
 
-	local logCount = 0
-	local function addLog(msg, color)
-		statusLabel.Text = msg
+	-- Статус-бар внизу окна (24px)
+	local statusBar = inst("Frame", {
+		Name = "StatusBar",
+		Size = UDim2.new(1, 0, 0, 24),
+		Position = UDim2.new(0, 0, 1, -24),
+		BackgroundColor3 = C.surface,
+		BorderSizePixel = 0,
+		Parent = mainFrame,
+	})
+	inst("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = C.border,
+		BorderSizePixel = 0,
+		Parent = statusBar,
+	})
+
+	local statusLabel = inst("TextLabel", {
+		Size = UDim2.new(1, -16, 1, 0),
+		Position = UDim2.new(0, 8, 0, 0),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.Code,
+		TextSize = 10,
+		TextColor3 = C.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "READY // WAITING FOR TARGET",
+		Parent = statusBar,
+	})
+
+	local function setStatus(msg, color)
+		statusLabel.Text = "> " .. msg
 		statusLabel.TextColor3 = color or C.muted
+	end
 
-		logCount += 1
-		local ts = os.date("%H:%M:%S")
-		inst("TextLabel", {
-			Size = UDim2.new(1, 0, 0, 18),
-			BackgroundTransparency = 1,
-			Font = Enum.Font.Code,
-			TextSize = 11,
-			TextColor3 = color or C.muted,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			LayoutOrder = logCount,
-			Text = string.format("[%s] %s", ts, msg),
-			Parent = logPage,
+	-- Генерация строки игрока
+	local function addPlayerRow(plr)
+		if listFrame:FindFirstChild(plr.Name) then return end
+
+		local row = inst("Frame", {
+			Name = plr.Name,
+			Size = UDim2.new(1, 0, 0, 28),
+			BackgroundColor3 = C.surface,
+			BorderSizePixel = 1,
+			BorderColor3 = C.border,
+			Parent = listFrame,
 		})
 
-		local children = logPage:GetChildren()
-		if #children > 302 then
-			for _, child in ipairs(children) do
-				if child:IsA("TextLabel") then
-					child:Destroy()
-					break
-				end
-			end
-		end
+		-- Левая цветная полоска статуса (3px)
+		local statusStrip = inst("Frame", {
+			Name = "Strip",
+			Size = UDim2.new(0, 3, 1, 0),
+			BackgroundColor3 = C.success,
+			BorderSizePixel = 0,
+			Parent = row,
+		})
 
-		task.defer(function()
-			if logPage and logPage.Parent then
-				logPage.CanvasPosition = Vector2.new(0, logPage.AbsoluteCanvasSize.Y)
-			end
+		-- Никнейм игрока
+		local isSelf = (plr == target)
+		local nameTag = isSelf and (plr.Name .. " [YOU]") or plr.Name
+
+		local nameLabel = inst("TextLabel", {
+			Size = UDim2.new(1, -76, 1, 0),
+			Position = UDim2.new(0, 10, 0, 0),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.Code,
+			TextSize = 12,
+			TextColor3 = isSelf and C.accent or C.text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = nameTag,
+			Parent = row,
+		})
+
+		-- Кнопка [KILL]
+		local killBtn = inst("TextButton", {
+			Size = UDim2.new(0, 56, 0, 20),
+			Position = UDim2.new(1, -60, 0.5, -10),
+			BackgroundColor3 = C.surfaceHi,
+			BorderSizePixel = 1,
+			BorderColor3 = C.border,
+			AutoButtonColor = false,
+			Font = Enum.Font.Code,
+			TextSize = 11,
+			TextColor3 = C.danger,
+			Text = "[KILL]",
+			Parent = row,
+		})
+		bindHover(killBtn, C.surfaceHi, C.danger)
+		killBtn.MouseEnter:Connect(function() killBtn.TextColor3 = C.text end)
+		killBtn.MouseLeave:Connect(function() killBtn.TextColor3 = C.danger end)
+
+		killBtn.MouseButton1Click:Connect(function()
+			remote:FireServer("KILL_ONE", plr.UserId)
 		end)
+
+		-- Отслеживание состояния жив/мертв для полоски слева
+		local function updateCharState(char)
+			if not char then
+				statusStrip.BackgroundColor3 = C.dim
+				return
+			end
+			local hum = char:WaitForChild("Humanoid", 5)
+			if hum then
+				statusStrip.BackgroundColor3 = (hum.Health > 0) and C.success or C.danger
+				hum.Died:Connect(function()
+					statusStrip.BackgroundColor3 = C.danger
+				end)
+			end
+		end
+
+		if plr.Character then task.spawn(updateCharState, plr.Character) end
+		plr.CharacterAdded:Connect(updateCharState)
 	end
 
-	-- ЛОГИКА УБИЙСТВА НА СЕРВЕРЕ
-	local function killPlayer(plr)
-		if not plr or not plr.Parent then
-			addLog("ERR // TARGET NOT FOUND", C.danger)
-			return
-		end
-		local char = plr.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Health > 0 then
-			hum.Health = 0
-			addLog("EXEC // TERMINATED: " .. plr.Name, C.success)
-		else
-			addLog("WARN // TARGET ALREADY DEAD OR NO HUMANOID: " .. plr.Name, C.warn)
-		end
-	end
-
-	local function killAll(excludeSelf)
-		local count = 0
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if not (excludeSelf and plr == target) then
-				local char = plr.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if hum and hum.Health > 0 then
-					hum.Health = 0
-					count += 1
+	-- Фильтрация списка по поиску
+	local function applyFilter()
+		local query = string.lower(searchBox.Text)
+		for _, child in ipairs(listFrame:GetChildren()) do
+			if child:IsA("Frame") then
+				if query == "" or string.find(string.lower(child.Name), query, 1, true) then
+					child.Visible = true
+				else
+					child.Visible = false
 				end
 			end
 		end
-		addLog(string.format("EXEC // MASS TERMINATION: %d PLAYERS", count), C.danger)
 	end
 
-	-- ВКЛАДКА PLAYERS
-	local playersPage = inst("ScrollingFrame", {
-		Name = "PlayersPage",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = C.border,
-		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		Visible = true,
-		Parent = contentArea,
-	})
-	inst("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		Parent = playersPage,
-	})
-	inst("UIListLayout", {
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 4),
-		Parent = playersPage,
-	})
+	searchBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
 
-	-- ВКЛАДКА ACTIONS
-	local actionsPage = inst("ScrollingFrame", {
-		Name = "ActionsPage",
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = C.border,
-		CanvasSize = UDim2.new(0, 0, 0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		Visible = false,
-		Parent = contentArea,
-	})
-	inst("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		Parent = actionsPage,
-	})
-	inst("UIListLayout", {
-		SortOrder = Enum.SortOrder.LayoutOrder,
-Padding = UDim.new(0, 4),
-Parent = actionsPage,
-})
-local function createRow(parent, title, hint, stripeColor, onClick)
-local row = inst("TextButton", {
-Size = UDim2.new(1, 0, 0, 32),
-BackgroundColor3 = C.surface,
-BorderSizePixel = 1,
-BorderColor3 = C.border,
-AutoButtonColor = false,
-Text = "",
-Parent = parent,
-})
-if stripeColor then
-inst("Frame", {
-Size = UDim2.new(0, 3, 0, 20),
-Position = UDim2.new(0, 0, 0, 6),
-BackgroundColor3 = stripeColor,
-BorderSizePixel = 0,
-Parent = row,
-})
-end
-local leftLbl = inst("TextLabel", {
-Size = UDim2.new(0.65, 0, 1, 0),
-BackgroundTransparency = 1,
-Font = Enum.Font.Code,
-TextSize = 13,
-TextColor3 = C.text,
-TextXAlignment = Enum.TextXAlignment.Left,
-Text = title,
-Parent = row,
-})
-inst("UIPadding", { PaddingLeft = UDim.new(0, 10), Parent = leftLbl })
-inst("TextLabel", {
-Size = UDim2.new(0.35, -10, 1, 0),
-Position = UDim2.new(0.65, 0, 0, 0),
-BackgroundTransparency = 1,
-Font = Enum.Font.Code,
-TextSize = 11,
-TextColor3 = C.muted,
-TextXAlignment = Enum.TextXAlignment.Right,
-Text = hint,
-Parent = row,
-})
-row.MouseEnter:Connect(function() row.BackgroundColor3 = C.surfaceHi end)
-row.MouseLeave:Connect(function() row.BackgroundColor3 = C.surface end)
-row.MouseButton1Click:Connect(onClick)
-return row
-end
--- Заполнение ACTIONS
-createRow(actionsPage, "KILL SELECTED TARGET", "EXEC [TARGET]", C.accent, function()
-if selectedTarget then
-killPlayer(selectedTarget)
-else
-addLog("WARN // NO TARGET SELECTED IN HEADER", C.warn)
-end
-end)
-createRow(actionsPage, "KILL ALL PLAYERS (EXCLUDE SELF)", "EXEC [OTHERS]", C.danger, function()
-killAll(true)
-end)
-createRow(actionsPage, "KILL ALL PLAYERS (INCLUDE SELF)", "EXEC [ALL]", C.danger, function()
-killAll(false)
-end)
--- Обновление списка игроков
-local function updateDropdownLabel()
-if selectedTarget and selectedTarget.Parent then
-local shortName = string.sub(selectedTarget.Name, 1, 11)
-dropdownBtn.Text = string.format("target: %-11s ▼", shortName)
-else
-selectedTarget = nil
-dropdownBtn.Text = "target: none        ▼"
-end
-end
-local function refreshPlayers()
-for _, child in ipairs(playersPage:GetChildren()) do
-if child:IsA("TextButton") then
-child:Destroy()
-end
-end
+	-- Инициализация текущих игроков и подписка на вход/выход
 for _, plr in ipairs(Players:GetPlayers()) do
-local char = plr.Character
-local hum = char and char:FindFirstChildOfClass("Humanoid")
-local isAlive = hum and hum.Health > 0
-local stripe = isAlive and C.success or C.dim
-local statusText = isAlive and string.format("HP:%d  [KILL]", math.floor(hum.Health)) or "DEAD  [WAIT]"
-local displayName = plr.Name
-if plr == target then
-displayName = displayName .. " (YOU)"
+addPlayerRow(plr)
 end
-createRow(playersPage, displayName, statusText, stripe, function()
-selectedTarget = plr
-updateDropdownLabel()
-killPlayer(plr)
-task.delay(0.1, refreshPlayers)
+local pAddedConn = Players.PlayerAdded:Connect(function(plr)
+addPlayerRow(plr)
+applyFilter()
 end)
-end
-updateDropdownLabel()
-end
--- 4. ДРОПДАУН ВЫБОРА ЦЕЛИ В HEADER
-local dropdownOpen = false
-local overlay = nil
-local dropPanel = nil
-local function closeDropdown()
-dropdownOpen = false
-if overlay then overlay:Destroy() overlay = nil end
-if dropPanel then dropPanel:Destroy() dropPanel = nil end
-end
-dropdownBtn.MouseButton1Click:Connect(function()
-if dropdownOpen then
-closeDropdown()
-return
-end
-dropdownOpen = true
-overlay = inst("TextButton", {
-Size = UDim2.new(1, 0, 1, 0),
-BackgroundTransparency = 1,
-Text = "",
-ZIndex = 100,
-Parent = root,
-})
-overlay.MouseButton1Click:Connect(closeDropdown)
-local allPlayers = Players:GetPlayers()
-local panelH = math.min(#allPlayers, 6) * 26 + 4
-dropPanel = inst("Frame", {
-Size = UDim2.new(0, 200, 0, panelH),
-Position = UDim2.new(1, -230, 0, 32),
-BackgroundColor3 = C.surface,
-BorderSizePixel = 1,
-BorderColor3 = C.border,
-ZIndex = 101,
-Parent = root,
-})
-local dropScroll = inst("ScrollingFrame", {
-Size = UDim2.new(1, 0, 1, -4),
-Position = UDim2.new(0, 0, 0, 2),
-BackgroundTransparency = 1,
-BorderSizePixel = 0,
-ScrollBarThickness = 2,
-ScrollBarImageColor3 = C.border,
-CanvasSize = UDim2.new(0, 0, 0, #allPlayers * 26),
-ZIndex = 102,
-Parent = dropPanel,
-})
-inst("UIListLayout", {
-Padding = UDim.new(0, 0),
-Parent = dropScroll,
-})
-for _, plr in ipairs(allPlayers) do
-local isSelected = (selectedTarget == plr)
-local opt = inst("TextButton", {
-Size = UDim2.new(1, 0, 0, 26),
-BackgroundColor3 = isSelected and C.hover or C.surface,
-BorderSizePixel = 0,
-AutoButtonColor = false,
-Font = Enum.Font.Code,
-TextSize = 12,
-TextColor3 = isSelected and C.accent or C.text,
-TextXAlignment = Enum.TextXAlignment.Left,
-Text = plr.Name,
-ZIndex = 103,
-Parent = dropScroll,
-})
-inst("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = opt })
-opt.MouseEnter:Connect(function()
-if selectedTarget ~= plr then opt.BackgroundColor3 = C.surfaceHi end
+local pRemovingConn = Players.PlayerRemoving:Connect(function(plr)
+local row = listFrame:FindFirstChild(plr.Name)
+if row then row:Destroy() end
 end)
-opt.MouseLeave:Connect(function()
-if selectedTarget ~= plr then opt.BackgroundColor3 = C.surface end
-end)
-opt.MouseButton1Click:Connect(function()
-selectedTarget = plr
-updateDropdownLabel()
-addLog("TARGET LOCKED // " .. plr.Name, C.accent)
-closeDropdown()
-end)
-end
-end)
--- ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
-local tabs = {
-{ name = "PLAYERS", page = playersPage },
-{ name = "ACTIONS", page = actionsPage },
-{ name = "LOG",     page = logPage },
-}
-local tabButtons = {}
-local activeTab = "PLAYERS"
-local function selectTab(tabName)
-activeTab = tabName
-for _, t in ipairs(tabs) do
-local isCurrent = (t.name == tabName)
-t.page.Visible = isCurrent
-local btnData = tabButtons[t.name]
-btnData.btn.TextColor3 = isCurrent and C.accent or C.muted
-btnData.line.Visible = isCurrent
-end
-end
-for i, t in ipairs(tabs) do
-local w = (#t.name * 7) + 24
-local btn = inst("TextButton", {
-Size = UDim2.new(0, w, 1, 0),
-BackgroundTransparency = 1,
-Font = Enum.Font.Code,
-TextSize = 12,
-TextColor3 = C.muted,
-LayoutOrder = i,
-Text = t.name,
-Parent = tabBar,
-})
-local underline = inst("Frame", {
-Size = UDim2.new(1, 0, 0, 2),
-Position = UDim2.new(0, 0, 1, -2),
-BackgroundColor3 = C.accent,
-BorderSizePixel = 0,
-Visible = false,
-Parent = btn,
-})
-tabButtons[t.name] = { btn = btn, line = underline }
-btn.MouseEnter:Connect(function()
-if activeTab ~= t.name then btn.TextColor3 = C.text end
-end)
-btn.MouseLeave:Connect(function()
-if activeTab ~= t.name then btn.TextColor3 = C.muted end
-end)
-btn.MouseButton1Click:Connect(function()
-selectTab(t.name)
-if t.name == "PLAYERS" then refreshPlayers() end
-end)
-end
--- ОБРАБОТКА КОМАНДНОЙ СТРОКИ
-local function executeCommand(raw)
-local trimmed = string.match(raw, "^%s*(.-)%s*$")
-if trimmed == "" then return end
-local args = string.split(trimmed, " ")
-local cmd = string.lower(args[1])
-if cmd == "kill" then
-local query = args[2] and string.lower(args[2])
-if not query then
-if selectedTarget then
-killPlayer(selectedTarget)
+-- Обработка команд на сервере через RemoteEvent
+local remoteConn = remote.OnServerEvent:Connect(function(sender, action, payload)
+-- Жесткая проверка: выполнять команды только от владельца панели
+if sender ~= target then return end
+if action == "KILL_ONE" and typeof(payload) == "number" then
+local victim = Players:GetPlayerByUserId(payload)
+if victim then
+local ok = killPlayer(victim)
+if ok then
+setStatus("EXECUTED: " .. victim.Name, C.success)
 else
-addLog("ERR // USAGE: kill <player_name>", C.danger)
+setStatus("FAILED (DEAD/NO_CHAR): " .. victim.Name, C.warn)
 end
-return
 end
-local matched = false
+elseif action == "KILL_OTHERS" then
+local count = 0
 for _, plr in ipairs(Players:GetPlayers()) do
-if string.sub(string.lower(plr.Name), 1, #query) == query then
-killPlayer(plr)
-matched = true
-break
+if plr ~= target and killPlayer(plr) then
+count += 1
 end
 end
-if not matched then
-addLog("ERR // NO PLAYER MATCHING: " .. query, C.danger)
-end
-task.delay(0.1, refreshPlayers)
-elseif cmd == "killall" then
-killAll(true)
-task.delay(0.1, refreshPlayers)
-elseif cmd == "clear" then
-for _, child in ipairs(logPage:GetChildren()) do
-if child:IsA("TextLabel") then child:Destroy() end
-end
-addLog("LOG BUFFER CLEARED", C.muted)
-else
-addLog("ERR // UNKNOWN COMMAND: " .. cmd, C.danger)
+setStatus("EXECUTED_OTHERS // COUNT: " .. tostring(count), C.success)
+elseif action == "KILL_ALL" then
+local count = 0
+for _, plr in ipairs(Players:GetPlayers()) do
+if killPlayer(plr) then
+count += 1
 end
 end
-sendBtn.MouseButton1Click:Connect(function()
-executeCommand(cmdInput.Text)
-cmdInput.Text = ""
-end)
-cmdInput.FocusLost:Connect(function(enterPressed)
-if enterPressed then
-executeCommand(cmdInput.Text)
-cmdInput.Text = ""
+setStatus("EXECUTED_ALL // COUNT: " .. tostring(count), C.danger)
 end
 end)
--- СОБЫТИЯ ИГРОКОВ И КНОПОК УПРАВЛЕНИЯ
-local conns = {}
-table.insert(conns, Players.PlayerAdded:Connect(function(plr)
-addLog("JOIN // " .. plr.Name, C.muted)
-refreshPlayers()
-end))
-table.insert(conns, Players.PlayerRemoving:Connect(function(plr)
-addLog("LEAVE // " .. plr.Name, C.muted)
-if selectedTarget == plr then
-selectedTarget = nil
-end
-task.defer(refreshPlayers)
-end))
-refreshBtn.MouseButton1Click:Connect(function()
-refreshPlayers()
-addLog("SYNC // PLAYER LIST UPDATED", C.accent)
+-- Привязка кнопок массовых действий и закрытия
+killOthersBtn.MouseButton1Click:Connect(function()
+remote:FireServer("KILL_OTHERS")
+end)
+killAllBtn.MouseButton1Click:Connect(function()
+remote:FireServer("KILL_ALL")
 end)
 closeBtn.MouseButton1Click:Connect(function()
-for _, c in ipairs(conns) do
-c:Disconnect()
-end
+pAddedConn:Disconnect()
+pRemovingConn:Disconnect()
+remoteConn:Disconnect()
+remote:Destroy()
 sg:Destroy()
 end)
--- ИНИЦИАЛИЗАЦИЯ
-selectTab("PLAYERS")
-refreshPlayers()
-addLog("INIT // TERMINAL ATTACHED TO " .. target.Name, C.success)
 end
